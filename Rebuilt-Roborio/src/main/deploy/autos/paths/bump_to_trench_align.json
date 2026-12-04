@@ -1,0 +1,53 @@
+{
+  "path_elements": [
+    {
+      "type": "translation",
+      "x_meters": 2.8268934707903792,
+      "y_meters": 5.354738831615121,
+      "intermediate_handoff_radius_meters": 3.0
+    },
+    {
+      "type": "event_trigger",
+      "t_ratio": 0.032869358696393805,
+      "lib_key": "shooterStop"
+    },
+    {
+      "type": "event_trigger",
+      "t_ratio": 0.09218740547929227,
+      "lib_key": "boxStow"
+    },
+    {
+      "type": "waypoint",
+      "translation_target": {
+        "x_meters": 3.0154555065773283,
+        "y_meters": 8.11089003436426,
+        "intermediate_handoff_radius_meters": 1.2
+      },
+      "rotation_target": {
+        "rotation_radians": 0.0,
+        "profiled_rotation": false
+      }
+    },
+    {
+      "type": "event_trigger",
+      "t_ratio": 0.2742323227250367,
+      "lib_key": "boxStow"
+    },
+    {
+      "type": "waypoint",
+      "translation_target": {
+        "x_meters": 2.9956632302405475,
+        "y_meters": 7.717515463917529,
+        "intermediate_handoff_radius_meters": 0.6
+      },
+      "rotation_target": {
+        "rotation_radians": 3.7138674487268327e-16,
+        "profiled_rotation": false
+      }
+    }
+  ],
+  "constraints": {
+    "end_translation_tolerance_meters": 0.6,
+    "end_rotation_tolerance_deg": 7.0
+  }
+}

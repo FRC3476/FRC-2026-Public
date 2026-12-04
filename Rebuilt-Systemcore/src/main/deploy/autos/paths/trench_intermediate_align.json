@@ -1,0 +1,37 @@
+{
+  "path_elements": [
+    {
+      "type": "waypoint",
+      "translation_target": {
+        "x_meters": 3.8351943381924487,
+        "y_meters": 8.135,
+        "intermediate_handoff_radius_meters": 1.5
+      },
+      "rotation_target": {
+        "rotation_radians": 0.0,
+        "profiled_rotation": false
+      }
+    },
+    {
+      "type": "event_trigger",
+      "t_ratio": 0.2742323227250364,
+      "lib_key": "boxStow"
+    },
+    {
+      "type": "waypoint",
+      "translation_target": {
+        "x_meters": 3.16443298969072,
+        "y_meters": 7.452305841924401,
+        "intermediate_handoff_radius_meters": 0.6
+      },
+      "rotation_target": {
+        "rotation_radians": 3.7138674487268327e-16,
+        "profiled_rotation": false
+      }
+    }
+  ],
+  "constraints": {
+    "end_translation_tolerance_meters": 0.6,
+    "end_rotation_tolerance_deg": 7.0
+  }
+}

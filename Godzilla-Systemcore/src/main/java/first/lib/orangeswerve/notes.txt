@@ -1,0 +1,35 @@
+Open issues and known limitations of OrangeSwerve. Resolved items are removed; history is in git and docs/orangeSwerveTesting.md.
+
+Timing:
+apply() runs on CTRE's odometry thread at 250 Hz, a 4 ms budget. The first SystemCore bench (2026-11-29, docs/orangeSwerveTesting.md) gave mean 0.62 ms, p99 3.74 ms,
+max 7.8 ms, with 0.65% of steps over 4 ms, all in traction-bound cases (most Sleipnir solves per call, ~0.3 ms each on the laptop). That run was not at RT priority.
+Check DriveStability's ApplyMs / ApplyMaxMs on the robot. If it agrees, options are: fewer solves (coarser traction search, or skip the search when last cycle wasn't
+traction-bound), running the step slower than odometry (a 50-100 Hz solver thread publishing (s, f) through an AtomicReference; a stale s costs a bounded overshoot),
+or 200 Hz odometry.
+
+Skid detector:
+Undetectable skids: if all four wheels slip together, or the robot is pinned with wheels spinning consistently, the wheel fit is self-consistent and the detector can't
+see it. The gyro check only catches yaw, and vision drift only catches it slowly. Those cases need an accelerometer or vision velocity.
+Untuned thresholds: 0.35 m/s wheel residual and 0.5 rad/s gyro mismatch are guesses. A one-wheel flag causes a brief acceleration hiccup (the command drops back to
+measured velocity); if that's too twitchy, require the flag for 2-3 consecutive cycles before resetting.
+No reset in the worst skid case: StabilityAwareRequest resets the integrator only when skidding && trust. With two or more wheels dropped, trust is false, so the command
+keeps running ahead and meas falls back to CTRE's estimate (the same contaminated wheel fit). At least hold the command there, or reset to CTRE translation + gyro yaw rate.
+Degenerate fit fakes drift: when fit() returns null, trackDrift stops integrating its own position while the fused pose keeps moving, which reads as drift and can set
+globalSkid. Re-anchor on a degenerate cycle instead.
+updateImu ignores its timestamp; it could reject or age-compensate a stale yaw rate against the module timestamp.
+
+Drive model:
+Rotor inertias (TalonFXMotorType) are estimates from previously measured motors, not measured on these. Only the rotor is reflected (~1 kg per wheel); the wheel and gears
+add roughly another 0.1 kg. A torque-current step on a whole module, wheel off the ground, would measure all of it at once.
+DriveMotor uses a fixed supply voltage and only the stator current limit. Battery sag and a supply current limit both lower the forward force at speed.
+The force feedforward is ground force only. The torque that spins up the rotor isn't in it, so the drive velocity loop's kA has to cover it, or add
+reflectedMassKg * wheel acceleration to each wheel's feedforward along its direction.
+CTRE's force feedforward (confirmed in sim, Rebuilt's WheelForceFeedforwardProjectionTest, Phoenix 26.70.0-alpha-2): it projects onto the module's measured angle, not the
+target, and a sideways force produces no drive torque. Torque current = F r / (G kT) cos(force angle - measured angle) + Slot0 kS * sign(velocity reference). Since kS is
+added on top, the allocated force must not include friction (CTRE's ModuleRequest doc says it should; ours doesn't).
+Drive limits use each module's measured angle and speed, so during fast steering transients they lag the commanded angle.
+
+Smaller issues:
+The bisection on s assumes feasibility is monotone in s. It usually is, but nothing enforces it.
+normalForces clamps negative forces to 0 once down to 3 wheels, which breaks the force balance slightly. The tip limit normally keeps it away from that.
+Records holding arrays (WheelGeometry, WrenchAllocator.Result, SkidReport) copy them, but equals/hashCode still compare the arrays by identity.

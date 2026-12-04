@@ -1,0 +1,41 @@
+{
+  "robotWidth": 0.953,
+  "robotLength": 0.9525,
+  "holonomicMode": true,
+  "pathFolders": [
+    "LEFTOBJ",
+    "LEFTRAW",
+    "RIGHTOBJ",
+    "RIGHTRAW",
+    "ZBackup"
+  ],
+  "autoFolders": [],
+  "defaultMaxVel": 3.0,
+  "defaultMaxAccel": 2.5,
+  "defaultMaxAngVel": 540.0,
+  "defaultMaxAngAccel": 720.0,
+  "defaultNominalVoltage": 12.0,
+  "robotMass": 70.3068,
+  "robotMOI": 10.2,
+  "robotTrackwidth": 0.546,
+  "driveWheelRadius": 0.048768,
+  "driveGearing": 8.14,
+  "maxDriveSpeed": 3.6,
+  "driveMotorType": "krakenX60FOC",
+  "driveCurrentLimit": 120.0,
+  "wheelCOF": 1.1,
+  "flModuleX": 0.308,
+  "flModuleY": 0.307975,
+  "frModuleX": 0.307975,
+  "frModuleY": -0.307975,
+  "blModuleX": -0.307975,
+  "blModuleY": 0.307975,
+  "brModuleX": -0.307975,
+  "brModuleY": -0.307975,
+  "bumperOffsetX": 0.0,
+  "bumperOffsetY": 0.0,
+  "robotFeatures": [
+    "{\"name\":\"Rectangle\",\"type\":\"rounded_rect\",\"data\":{\"center\":{\"x\":0.625,\"y\":0.0},\"size\":{\"width\":0.953,\"length\":0.2794},\"borderRadius\":0.05,\"strokeWidth\":0.02,\"filled\":false}}",
+    "{\"name\":\"Line\",\"type\":\"line\",\"data\":{\"start\":{\"x\":-0.65,\"y\":0.0},\"end\":{\"x\":-0.4,\"y\":0.0},\"strokeWidth\":0.1}}"
+  ]
+}

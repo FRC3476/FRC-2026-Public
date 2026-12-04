@@ -1,0 +1,21 @@
+// Copyright (c) FIRST and other WPILib contributors.
+// Open Source Software; you can modify and/or share it under the terms of
+// the WPILib BSD license file in the root directory of this project.
+
+package first.robot.commands;
+
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.SequentialCommandGroup;
+import org.wpilib.command2.WaitCommand;
+import org.wpilib.command2.button.CommandGenericHID;
+import org.wpilib.driverstation.GenericHID.RumbleType;
+
+public class Rumble extends SequentialCommandGroup {
+  /** Creates a new controller rumble command. */
+  public Rumble(CommandGenericHID controller, double duration, double intensity, RumbleType rumbleType) {
+    // Add your commands in the addCommands() call, e.g.
+    addCommands(Commands.runOnce(() -> controller.setRumble(rumbleType, intensity)), new WaitCommand(duration),
+        Commands.runOnce(() -> controller.setRumble(rumbleType, 0.0))
+            .finallyDo(() -> controller.setRumble(rumbleType, 0.0)));
+  }
+}

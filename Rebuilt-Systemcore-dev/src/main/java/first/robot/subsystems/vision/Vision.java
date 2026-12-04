@@ -1,0 +1,264 @@
+package first.robot.subsystems.vision;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map.Entry;
+import java.util.stream.DoubleStream;
+import org.littletonrobotics.junction.AutoLogOutput;
+import org.littletonrobotics.junction.Logger;
+import org.photonvision.simulation.VisionTargetSim;
+import org.wpilib.command2.SubsystemBase;
+import org.wpilib.math.filter.Debouncer;
+import org.wpilib.math.filter.Debouncer.DebounceType;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.linalg.VecBuilder;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+
+import first.config.ConfigConstants;
+import first.config.RobotConfig.Subsystem;
+import first.lib.util.LoopTimingLogger;
+import first.robot.RobotState;
+import first.robot.subsystems.drive.Drive;
+
+public class Vision extends SubsystemBase {
+  private final RobotState state;
+  private final Drive drive;
+  private final FuelTracker fuelTracker;
+
+  public static record AprilTagCamera(VisionIOAprilTag io, VisionIOAprilTagInputsAutoLogged inputs,
+      Alert disconnectedAlert) {
+  }
+
+  public static record ObjDetectionCamera(VisionIOObjDetection io, VisionIOObjDetectionInputsAutoLogged inputs,
+      Alert disconnectedAlert, boolean calculatePoses) {
+  }
+
+  private final List<AprilTagCamera> aprilTagCameras = new ArrayList<>();
+
+  private final ObjDetectionCamera objDetectionCamera;
+
+  private final ObjDetectionCamera hopperCamera;
+
+  private Debouncer fuelCountDebouncer = new Debouncer(0.1, DebounceType.FALLING);
+
+  private boolean useVision = true;
+
+  private List<Pose3d> objectPoses = new ArrayList<>();
+  private List<Double> objectTxs = new ArrayList<>();
+
+  private Pose3d[] simPoses = new Pose3d[90];
+
+  private List<Integer> validIds = new ArrayList<>();
+  private List<Integer> rejectedIds = new ArrayList<>();
+  private List<PoseObservation> validPoseObservations = new ArrayList<>();
+  private List<PoseObservation> rejectedPoseObservations = new ArrayList<>();
+  private List<Pose3d> validPoses = new ArrayList<>();
+  private List<Pose3d> rejectedPoses = new ArrayList<>();
+  private List<Pose3d> validAprilTagPoses = new ArrayList<>();
+  private List<Pose3d> rejectedAprilTagPoses = new ArrayList<>();
+
+  private String loggingPrefixObjDetectionCamera;
+  private String loggingPrefixHopperCamera;
+  private String[] loggingPrefixAprilTagCameras;
+
+  private int fuelInHopper = 0;
+
+  public Vision(RobotState state, Drive drive, VisionIOAprilTag[] aprilTagIOs, VisionIOObjDetection objDetectionIO,
+      VisionIOObjDetection hopperCamIO) {
+    this.state = state;
+    this.drive = drive;
+    fuelTracker = new FuelTracker(() -> objectPoses, () -> objectTxs);
+    // SmartDashboard.putData("Objects", PoseArray.fromPose3ds(() ->
+    // fuelTracker.getObjectPosesArrayList()));
+
+    VisionConstants.aprilTagSim.ifPresent(visionSim -> visionSim.addAprilTags(VisionConstants.APRIL_TAG_LAYOUT));
+
+    VisionTargetSim[] visionTargets = new VisionTargetSim[90];
+
+    double minx = 5;
+    double maxx = 12;
+    double miny = 0;
+    double maxy = 3;
+
+    for (int i = 0; i < 60; i++) {
+      visionTargets[i] = (new VisionTargetSim(new Pose3d(Math.random() * (maxx - minx + 1) + minx,
+          Math.random() * (maxy - miny + 1) + miny, VisionConstants.fuelRadiusMeters, Rotation3d.ZERO),
+          VisionConstants.fuelModel));
+    }
+
+    for (int i = 60; i < 90; i++) {
+      visionTargets[i] = (new VisionTargetSim(new Pose3d(Math.random() * (6 - minx + 1) + minx,
+          Math.random() * (1 - miny + 1) + miny, VisionConstants.fuelRadiusMeters, Rotation3d.ZERO),
+          VisionConstants.fuelModel));
+    }
+
+    int index = 0;
+    for (VisionTargetSim visionTarget : visionTargets) {
+      simPoses[index] = visionTarget.getPose();
+      index++;
+    }
+
+    VisionConstants.objDetectionSim.ifPresent(visionSim -> {
+      visionSim.addVisionTargets(visionTargets);
+    });
+
+    objDetectionCamera = new ObjDetectionCamera(
+        objDetectionIO, new VisionIOObjDetectionInputsAutoLogged(), new Alert("Vision",
+            "ObjectDetection/" + objDetectionIO.getName(), objDetectionIO.getName() + " disconnected", Level.MEDIUM),
+        true);
+    loggingPrefixObjDetectionCamera = "Vision/" + objDetectionIO.getName();
+
+    hopperCamera = new ObjDetectionCamera(hopperCamIO, new VisionIOObjDetectionInputsAutoLogged(),
+        new Alert("Vision", "Hopper/" + hopperCamIO.getName(), hopperCamIO.getName() + " disconnected", Level.MEDIUM),
+        false);
+    loggingPrefixHopperCamera = "Vision/" + hopperCamIO.getName();
+
+    loggingPrefixAprilTagCameras = new String[aprilTagIOs.length];
+    for (int i = 0; i < aprilTagIOs.length; i++) {
+      VisionIOAprilTag aprilTagIO = aprilTagIOs[i];
+      loggingPrefixAprilTagCameras[i] = "Vision/" + aprilTagIO.getName();
+      aprilTagCameras.add(new AprilTagCamera(aprilTagIO, new VisionIOAprilTagInputsAutoLogged(), new Alert("Vision",
+          "AprilTag/" + aprilTagIO.getName(), aprilTagIO.getName() + " disconnected", Level.MEDIUM)));
+    }
+  }
+
+  @Override
+  public void simulationPeriodic() {
+    VisionConstants.aprilTagSim.ifPresent(visionSim -> {
+      visionSim.update(RobotState.getGlobalPose());
+    });
+    VisionConstants.objDetectionSim.ifPresent(visionSim -> {
+      visionSim.update(RobotState.getGlobalPose());
+    });
+    Logger.recordOutput("Vision/VisionTargetSim", simPoses);
+  }
+
+  @Override
+  public void periodic() {
+
+    if (!useVision) {
+      Logger.recordOutput("Vision/usingVision", false);
+      return;
+    }
+
+    Logger.recordOutput("Vision/usingVision", true);
+
+    objectPoses.clear();
+    objectTxs.clear();
+    validIds.clear();
+    rejectedIds.clear();
+    validPoseObservations.clear();
+    rejectedPoseObservations.clear();
+    validPoses.clear();
+    rejectedPoses.clear();
+    validAprilTagPoses.clear();
+    rejectedAprilTagPoses.clear();
+
+    LoopTimingLogger.startTiming("Vision/objDetection");
+    if (!ConfigConstants.ROBOT_CONFIG.isDisabled(Subsystem.VISION_OBJECTDETECTION)) {
+      objDetectionCamera.io.updateInputs(objDetectionCamera.inputs);
+      Logger.processInputs(loggingPrefixObjDetectionCamera, objDetectionCamera.inputs);
+      objDetectionCamera.disconnectedAlert.set(!objDetectionCamera.inputs.connected);
+      objectPoses.addAll(Arrays.asList(objDetectionCamera.inputs.objectPoses));
+      objectTxs.addAll(DoubleStream.of(objDetectionCamera.inputs.objectTxs).boxed().toList());
+
+      fuelTracker.update();
+      Logger.recordOutput("Vision/FuelTracker", fuelTracker.getObjectPoses());
+    }
+
+    if (!ConfigConstants.ROBOT_CONFIG.isDisabled(Subsystem.VISION_HOPPERDETECTION)) {
+      hopperCamera.io.updateInputs(hopperCamera.inputs);
+      Logger.processInputs(loggingPrefixHopperCamera, hopperCamera.inputs);
+      hopperCamera.disconnectedAlert.set(!hopperCamera.inputs.connected);
+      if (hopperCamera.inputs.targetCount != -1) {
+        fuelInHopper = hopperCamera.inputs.targetCount;
+      }
+      Logger.recordOutput("Vision/fuelInHopper", fuelInHopper);
+    }
+
+    // fuelTracker.updateDensity();
+    // if (fuelTracker.getHighestDensityTranslation().isPresent()) {
+    // Logger.recordOutput(
+    // "Vision/DensestPose",
+    // new Pose2d(fuelTracker.getHighestDensityTranslation().get(), Rotation2d.ZERO));
+    // }
+    LoopTimingLogger.endTiming("Vision/objDetection");
+
+    LoopTimingLogger.startTiming("Vision/aprilTagCameras");
+
+    double latestTimestamp = 0;
+
+    for (int i = 0; i < aprilTagCameras.size(); i++) {
+      AprilTagCamera cam = aprilTagCameras.get(i);
+      cam.io.updateInputs(cam.inputs);
+      Logger.processInputs(loggingPrefixAprilTagCameras[i], cam.inputs);
+
+      cam.disconnectedAlert.set(!cam.inputs.connected);
+
+      validIds.addAll(Arrays.stream(cam.inputs.aprilTagIds).boxed().toList());
+      rejectedIds.addAll(Arrays.stream(cam.inputs.invalidAprilTagIds).boxed().toList());
+
+      validPoseObservations.addAll(Arrays.asList(cam.inputs.poseObservations));
+      rejectedPoseObservations.addAll(Arrays.asList(cam.inputs.invalidPoseObservations));
+
+      validPoses.addAll(Arrays.asList(cam.inputs.poses));
+      rejectedPoses.addAll(Arrays.asList(cam.inputs.invalidPoses));
+
+      validAprilTagPoses.addAll(Arrays.asList(cam.inputs.aprilTagPoses));
+      rejectedAprilTagPoses.addAll(Arrays.asList(cam.inputs.invalidAprilTagPoses));
+
+      for (PoseObservation observation : cam.inputs.poseObservations) {
+        if (VisionConstants.APRIL_TAG_LAYOUT.getTagPose(observation.id()).isPresent()) {
+
+          double distanceToTag = VisionConstants.APRIL_TAG_LAYOUT.getTagPose(observation.id()).get()
+              .minus(new Pose3d(RobotState.getGlobalPose()).plus(cam.io.getRobotToCamera())).getTranslation().getNorm();
+
+          Logger.recordOutput(getName() + "/STDDevX", observation.stdDevX());
+          Logger.recordOutput(getName() + "/STDDevY", observation.stdDevY());
+          Logger.recordOutput(getName() + "/STDDevT", observation.stdDevT());
+
+          drive.addVisionMeasurement(new VisionFieldPoseEstimate(observation.robotPose().toPose2d(),
+              observation.timestampSeconds(),
+              VecBuilder.fill(observation.stdDevX(), observation.stdDevY(), observation.stdDevT()), 1, distanceToTag));
+
+          if (latestTimestamp < observation.timestampSeconds()) {
+            latestTimestamp = observation.timestampSeconds();
+            RobotState.updateVisionPose(observation.robotPose().toPose2d(), observation.timestampSeconds());
+          }
+        }
+      }
+    }
+    LoopTimingLogger.endTiming("Vision/aprilTagCameras");
+
+    Logger.recordOutput("Vision/VisionPose", RobotState.getVisionPose().orElse(Pose2d.ZERO));
+
+    Entry<Double, Pose2d> latestFieldToRobot = state.getLatestFieldToRobot();
+    if (latestFieldToRobot != null)
+      RobotState.updateGlobalPose(latestFieldToRobot.getValue());
+  }
+
+  public void setUseVision(boolean useVision) {
+    this.useVision = useVision;
+  }
+
+  public List<Pose3d> getDetectedObjects() {
+    return objectPoses;
+  }
+
+  public boolean isFuelInHopper(int fuelTolerance) {
+    return fuelCountDebouncer.calculate(fuelInHopper > fuelTolerance);
+  }
+
+  @AutoLogOutput
+  public boolean isFuelInHopper() {
+    return isFuelInHopper(0);
+  }
+
+  public int getFuelInHopper() {
+    return fuelInHopper;
+  }
+}

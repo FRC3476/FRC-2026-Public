@@ -1,0 +1,78 @@
+package first.robot.subsystems.shooter;
+
+import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
+import org.wpilib.math.util.Units;
+
+import first.robot.Constants;
+import first.robot.gameutil.FieldConstants;
+
+public class LUTData {
+  // we measured straightOn to the hub for distances less than 100 inches
+  private static final double straightOnOffset = (FieldConstants.hubWidth / 2) + (Constants.robotWidthWithBumpers / 2)
+      + ShooterConstants.ROBOT_TO_SHOOTER_METERS.getNorm(); // Norm is nonNegative so we add on to distance instead of
+  // subtracting.
+  // for distances more than 100 inches they had to be measured diagonally
+  private static final double diagonalOffset = ((FieldConstants.hubWidth / 2) * Math.sqrt(2))
+      + (Constants.robotWidthWithBumpers / 2) + ShooterConstants.ROBOT_TO_SHOOTER_METERS.getNorm();
+
+  public static ConstantShootingValues[] kShootingValues;
+  public static ConstantShootingValues[] kPassingValues;
+
+  static {
+    final InterpolatingDoubleTreeMap timeTable = new InterpolatingDoubleTreeMap();
+    timeTable.put(Units.inchesToMeters(6) + straightOnOffset, 0.854);
+    timeTable.put(Units.inchesToMeters(18) + straightOnOffset, 0.733);
+    timeTable.put(Units.inchesToMeters(48) + straightOnOffset, 0.714);
+    timeTable.put(Units.inchesToMeters(53) + straightOnOffset, 0.748);
+    timeTable.put(Units.inchesToMeters(90) + straightOnOffset, 0.879);
+    timeTable.put(Units.inchesToMeters(101) + diagonalOffset, 0.809);
+    timeTable.put(Units.inchesToMeters(116) + diagonalOffset, 1.005);
+    timeTable.put(Units.inchesToMeters(145) + diagonalOffset, 1.237);
+
+    // distance (m), flywheel (RPM -> rad/s), hood angle (deg -> rad), TOF (s). These measurements used 2,750 feeder
+    // RPM. Recheck loaded shots at the reduced feed speed.
+    kShootingValues = new ConstantShootingValues // SANDSPIT
+    [] {
+
+        new ConstantShootingValues(1.38, Units.rotationsPerMinuteToRadiansPerSecond(2500 - 25),
+            Units.degreesToRadians(76), timeTable.get(1.060)), // SS2 Tuned
+        //
+        new ConstantShootingValues(1.73, Units.rotationsPerMinuteToRadiansPerSecond(2500 - 25),
+            Units.degreesToRadians(73), timeTable.get(1.167)), // SS2 Tuned
+        //
+        new ConstantShootingValues(2.0, Units.rotationsPerMinuteToRadiansPerSecond(2640 - 25),
+            Units.degreesToRadians(71), timeTable.get(1.185)), // SS2 Tuned
+        new ConstantShootingValues(2.31, Units.rotationsPerMinuteToRadiansPerSecond(2720 - 25),
+            Units.degreesToRadians(70), timeTable.get(1.199)), // SS2 Tuned
+        //
+        new ConstantShootingValues(2.75, Units.rotationsPerMinuteToRadiansPerSecond(2870 - 25),
+            Units.degreesToRadians(67), // SS2 Tuned
+            timeTable.get(1.308)),
+        //
+        new ConstantShootingValues(3, Units.rotationsPerMinuteToRadiansPerSecond(2900 - 25), Units.degreesToRadians(63), // SS2Tuned
+            timeTable.get(1.264)),
+        // 4.44m (~178 in)
+        new ConstantShootingValues(3.56, Units.rotationsPerMinuteToRadiansPerSecond(2950 - 25),
+            Units.degreesToRadians(60), timeTable.get(1.338)),
+        // 5.287m (~208 in)
+        new ConstantShootingValues(4.0, Units.rotationsPerMinuteToRadiansPerSecond(3050 - 25),
+            Units.degreesToRadians(54), timeTable.get(1.381)),
+        new ConstantShootingValues(4.49, Units.rotationsPerMinuteToRadiansPerSecond(3125 - 25),
+            Units.degreesToRadians(52), timeTable.get(1.381)),
+        new ConstantShootingValues(50, Units.rotationsPerMinuteToRadiansPerSecond(3450 - 25),
+            Units.degreesToRadians(45), timeTable.get(1.381)),};
+
+    kPassingValues = new ConstantShootingValues[] {
+        new ConstantShootingValues(Units.inchesToMeters(140), Units.rotationsPerMinuteToRadiansPerSecond(1900),
+            HoodConstants.FORWARD_LIMIT_RADS + Units.degreesToRadians(5), 0),
+        new ConstantShootingValues(Units.inchesToMeters(102), Units.rotationsPerMinuteToRadiansPerSecond(2000),
+            HoodConstants.FORWARD_LIMIT_RADS + Units.degreesToRadians(5), 0),
+        new ConstantShootingValues(Units.inchesToMeters(176), Units.rotationsPerMinuteToRadiansPerSecond(2200),
+            HoodConstants.FORWARD_LIMIT_RADS + Units.degreesToRadians(5), 0),
+        new ConstantShootingValues(Units.inchesToMeters(251), Units.rotationsPerMinuteToRadiansPerSecond(2500),
+            HoodConstants.FORWARD_LIMIT_RADS + Units.degreesToRadians(5), 0),};
+  }
+
+  public record ConstantShootingValues(double distance, double flywheelRadPS, double hoodRad, double timeOfFlight_SEC) {
+  }
+}
